@@ -80,6 +80,33 @@
   *, *::before, *::after { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
   body {
+    <header class="calculettetools-logo">
+  <a href="/" aria-label="CalculetteTools Home">
+    <img
+      src="/calculettetools-logo.webp"
+      alt="CalculetteTools"
+    >
+  </a>
+</header>
+
+<style>
+.calculettetools-logo {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  padding: 15px 20px;
+  box-sizing: border-box;
+}
+
+.calculettetools-logo img {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  height: auto;
+  object-fit: contain;
+}
+</style>
     margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     background: linear-gradient(180deg, #d7e3f4 0%, #edf2f8 45%, #e2e8f0 100%);
     color: var(--ink); line-height: 1.6;
@@ -195,33 +222,7 @@
 </head>
 <body>
 
-<header class="calculettetools-logo">
-  <a href="/" aria-label="CalculetteTools Home">
-    <img
-      src="/calculettetools-logo.webp"
-      alt="CalculetteTools"
-    >
-  </a>
-</header>
 
-<style>
-.calculettetools-logo {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  width: 100%;
-  padding: 15px 20px;
-  box-sizing: border-box;
-}
-
-.calculettetools-logo img {
-  display: block;
-  width: 100%;
-  max-width: 420px;
-  height: auto;
-  object-fit: contain;
-}
-</style>
 
 <header class="site-header">
   <div class="container nav-bar">
