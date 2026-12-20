@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://alyasmalikit.github.io/calculettetools/sitemap.xml
+Sitemap: https://alyasmalikit.github.io/Colette-Calculator/sitemap.xml
