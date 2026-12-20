@@ -190,6 +190,18 @@
     .tool-card { box-shadow: none; border: 1px solid #000; }
   }
 </style>
+
+<style id="tool04-enhancements-style">
+  /* Tool 04 additions only */
+  #tool-04 .t4-extra-panel{margin-top:14px;padding:14px;border:1px solid var(--line, #dbe3ee);border-radius:14px;background:var(--surface, #fff)}
+  #tool-04 .t4-extra-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:12px}
+  #tool-04 .t4-extra-stat{padding:12px;border-radius:10px;background:var(--soft, #f8fafc);border:1px solid var(--line, #dbe3ee)}
+  #tool-04 .t4-extra-stat strong{display:block;font-size:1.05rem;margin-top:5px}
+  #tool-04 .t4-threshold-row{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+  #tool-04 .t4-threshold-row .field{margin:0;min-width:170px;max-width:240px;flex:1}
+  #tool-04 .t4-extra-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  #tool-04 .t4-overtime-note{font-size:.82rem;color:var(--muted);margin:8px 0 0}
+</style>
 </head>
 <body>
 
@@ -238,7 +250,7 @@
         <h2 id="t4Heading"><span class="step-tag">04</span> <span data-t="t4Name">Feuille de Pointage Hebdomadaire</span></h2>
         <span class="tool-status" data-t="liveBadge">Outil Actif</span>
       </div>
-      <p class="tool-intro" data-t="t4Desc">Saisissez vos heures du lundi au dimanche, ajoutez des coupures par jour, changez de semaine et imprimez ou copiez le total.</p>
+      <p class="tool-intro" data-t="t4Desc">Saisissez vos heures du lundi au dimanche, ajoutez des coupures par jour, suivez le total et une estimation des heures au-delà d'un seuil hebdomadaire modifiable, puis imprimez, copiez ou exportez en CSV.</p>
       <div class="week-bar">
         <div><strong id="weekLabel">Semaine</strong><span id="weekDates" style="margin-left:8px;color:var(--muted);font-weight:700;font-size:0.84rem;"></span></div>
         <div class="week-nav">
@@ -260,13 +272,31 @@
           <button type="button" class="btn-mini" id="copyWeekBtn" data-t="btnCopy">Copier</button>
         </div>
       </div>
+      <div class="t4-extra-panel" id="t4WeeklySummary" aria-label="Weekly hours summary">
+        <div class="t4-threshold-row">
+          <div class="field">
+            <label for="t4OvertimeThreshold" data-t="t4ThresholdLabel">Seuil hebdomadaire (heures)</label>
+            <input type="number" id="t4OvertimeThreshold" min="0" max="168" step="0.25" value="35" inputmode="decimal">
+          </div>
+          <div class="t4-extra-actions">
+            <button type="button" class="btn" id="exportWeekCsvBtn" data-t="t4ExportCsv">Exporter CSV</button>
+          </div>
+        </div>
+        <p class="t4-overtime-note" data-t="t4ThresholdNote">Seuil indicatif modifiable. Vérifiez les règles applicables à votre contrat et à votre situation.</p>
+        <div class="t4-extra-grid" aria-live="polite">
+          <div class="t4-extra-stat"><span data-t="t4RegularHours">Heures dans le seuil</span><strong id="t4RegularHM">00h 00min · 0.00 h</strong></div>
+          <div class="t4-extra-stat"><span data-t="t4OvertimeHours">Heures au-delà du seuil</span><strong id="t4OvertimeHM">00h 00min · 0.00 h</strong></div>
+          <div class="t4-extra-stat"><span data-t="t4SummaryTotal">Total de la semaine</span><strong id="t4SummaryTotalHM">00h 00min · 0.00 h</strong></div>
+        </div>
+      </div>
       <div class="tool-meta-grid">
         <div class="meta-box">
           <h3 data-t="lblFeatures">Fonctionnalités</h3>
           <ul class="meta-list">
             <li data-t="t4F1">Grille complète du lundi au dimanche avec cases jour actif / repos.</li>
             <li data-t="t4F2">Ajout de plusieurs plages (+) par journée et navigation par semaine.</li>
-            <li data-t="t4F3">Sauvegarde locale dans le navigateur, copie et vue imprimable.</li>
+            <li data-t="t4F3">Sauvegarde locale dans le navigateur, copie, impression et export CSV.</li>
+            <li data-t="t4F4">Résumé des heures dans le seuil et au-delà, avec seuil hebdomadaire modifiable.</li>
           </ul>
         </div>
         <div class="meta-box">
@@ -447,6 +477,11 @@
 (function () {
   const LANG_KEY = "colette_calc_lang_v1";
   const STORE_PREFIX = "colette_hebdo_v1_";
+  const T4_THRESHOLD_KEY = "colette_hebdo_overtime_threshold_v1";
+  function getT4Threshold() {
+    try { const saved = localStorage.getItem(T4_THRESHOLD_KEY); if (saved !== null && saved.trim() !== "") { const n = Number(saved); if (Number.isFinite(n) && n >= 0 && n <= 168) return n; } } catch (e) {}
+    return 35;
+  }
   let lang = "fr";
   let weekOffset = 0;
   let diagView = "3d";
@@ -463,16 +498,20 @@
       jumpLabel: "Accès direct :", jump4: "Feuille Hebdo", jump5: "Heures & Salaire", jump6: "Toiture Croupe",
       liveBadge: "Outil Actif", btnDemo: "Exemple rapide", btnReset: "Reset (0)", lblFeatures: "Fonctionnalités", lblUse: "Utilisation (Use)",
       t4Name: "Feuille de Pointage Hebdomadaire",
-      t4Desc: "Saisissez vos heures du lundi au dimanche, ajoutez des coupures par jour, changez de semaine et imprimez ou copiez le total.",
+      t4Desc: "Saisissez vos heures du lundi au dimanche, ajoutez des coupures par jour, suivez le total et une estimation des heures au-delà d'un seuil hebdomadaire modifiable, puis imprimez, copiez ou exportez en CSV.",
       btnPrevWeek: "← Préc.", btnCurrWeek: "Actuelle", btnNextWeek: "Suiv. →",
       btnPrint: "Version imprimable", btnResetWeek: "Reset semaine (0)", btnCopy: "Copier", btnCopied: "Copié !",
       confirmResetMsg: "Réinitialiser toutes les heures saisies pour cette semaine ?",
       lblWeekTotal: "TOTAL HEBDOMADAIRE", weekWord: "Semaine",
+      t4ThresholdLabel: "Seuil hebdomadaire (heures)", t4ThresholdNote: "Seuil indicatif modifiable. Vérifiez les règles applicables à votre contrat et à votre situation.",
+      t4ExportCsv: "Exporter CSV", t4RegularHours: "Heures dans le seuil", t4OvertimeHours: "Heures au-delà du seuil", t4SummaryTotal: "Total de la semaine",
+      t4CsvWeek: "Semaine", t4CsvDay: "Jour", t4CsvStatus: "Statut", t4CsvStart: "Début", t4CsvEnd: "Fin", t4CsvDuration: "Durée", t4CsvDecimal: "Heures décimales", t4CsvActive: "Actif", t4CsvRest: "Repos", t4CsvRegular: "Heures dans le seuil", t4CsvOvertime: "Heures au-delà du seuil", t4CsvThreshold: "Seuil hebdomadaire", t4CsvTotal: "Total hebdomadaire",
       activeDaysFmt: n => `${n} ${n > 1 ? "jours actifs" : "jour actif"}`,
       days: ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"],
       t4F1: "Grille complète du lundi au dimanche avec cases jour actif / repos.",
       t4F2: "Ajout de plusieurs plages (+) par journée et navigation par semaine.",
-      t4F3: "Sauvegarde locale dans le navigateur, copie et vue imprimable.",
+      t4F3: "Sauvegarde locale dans le navigateur, copie, impression et export CSV.",
+      t4F4: "Résumé des heures dans le seuil et au-delà, avec seuil hebdomadaire modifiable.",
       t4U1: "Conçu pour suivre les heures d'une semaine complète, préparer un relevé d'heures ou vérifier un total hebdomadaire en centièmes.",
       t5Name: "Calculateur Heures de Travail & Salaire",
       t5Desc: "Estimez votre rémunération à partir d'un taux horaire, d'heures normales et d'heures supplémentaires majorées.",
@@ -522,16 +561,20 @@
       jumpLabel: "Quick jump:", jump4: "Weekly Sheet", jump5: "Hours & Pay", jump6: "Hip Roof",
       liveBadge: "Active Tool", btnDemo: "Load Sample", btnReset: "Reset (0)", lblFeatures: "Features", lblUse: "Use",
       t4Name: "Weekly Timesheet Calculator",
-      t4Desc: "Enter hours from Monday to Sunday, add split slots per day, switch weeks, and print or copy your total.",
+      t4Desc: "Enter hours from Monday to Sunday, add split slots per day, view the total and an estimate of hours above an editable weekly threshold, then print, copy, or export CSV.",
       btnPrevWeek: "← Prev.", btnCurrWeek: "Current", btnNextWeek: "Next →",
       btnPrint: "Printable view", btnResetWeek: "Reset week (0)", btnCopy: "Copy", btnCopied: "Copied!",
       confirmResetMsg: "Reset all entered hours for this week?",
       lblWeekTotal: "WEEKLY TOTAL", weekWord: "Week",
+      t4ThresholdLabel: "Weekly threshold (hours)", t4ThresholdNote: "Editable reference threshold. Check the rules that apply to your contract and situation.",
+      t4ExportCsv: "Export CSV", t4RegularHours: "Hours within threshold", t4OvertimeHours: "Hours above threshold", t4SummaryTotal: "Weekly total",
+      t4CsvWeek: "Week", t4CsvDay: "Day", t4CsvStatus: "Status", t4CsvStart: "Start", t4CsvEnd: "End", t4CsvDuration: "Duration", t4CsvDecimal: "Decimal hours", t4CsvActive: "Active", t4CsvRest: "Rest", t4CsvRegular: "Hours within threshold", t4CsvOvertime: "Hours above threshold", t4CsvThreshold: "Weekly threshold", t4CsvTotal: "Weekly total",
       activeDaysFmt: n => `${n} ${n === 1 ? "active day" : "active days"}`,
       days: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
       t4F1: "Monday through Sunday grid with active / off day checkboxes.",
       t4F2: "Add multiple slots (+) per day and navigate between weeks.",
-      t4F3: "Local browser persistence, copy button, and printable view.",
+      t4F3: "Local browser persistence, copy, printing, and CSV export.",
+      t4F4: "Summary of hours within and above an editable weekly threshold.",
       t4U1: "Built to track a full week's hours, prepare a timesheet summary, or verify weekly totals in hundredths.",
       t5Name: "Working Hours & Pay Calculator",
       t5Desc: "Estimate pay from an hourly rate, regular hours, and overtime hours with a percentage bonus.",
@@ -626,6 +669,53 @@
     document.getElementById("activeDaysCount").textContent = d.activeDaysFmt(active);
     document.getElementById("weekTotalHM").textContent = fmtHM(wMins);
     document.getElementById("weekTotalDec").textContent = `${(wMins / 60).toFixed(2)} h`;
+
+    // Tool 04 weekly summary and threshold-based overtime estimate.
+    const thresholdInput = document.getElementById("t4OvertimeThreshold");
+    const rawThreshold = thresholdInput ? Number(thresholdInput.value) : getT4Threshold();
+    const threshold = Number.isFinite(rawThreshold) && rawThreshold >= 0 ? Math.min(rawThreshold, 168) : 35;
+    const thresholdMins = Math.round(threshold * 60);
+    const regularMins = Math.min(wMins, thresholdMins);
+    const overtimeMins = Math.max(0, wMins - thresholdMins);
+    const regularOut = document.getElementById("t4RegularHM");
+    const overtimeOut = document.getElementById("t4OvertimeHM");
+    const totalOut = document.getElementById("t4SummaryTotalHM");
+    if (regularOut) regularOut.textContent = `${fmtHM(regularMins)} · ${(regularMins / 60).toFixed(2)} h`;
+    if (overtimeOut) overtimeOut.textContent = `${fmtHM(overtimeMins)} · ${(overtimeMins / 60).toFixed(2)} h`;
+    if (totalOut) totalOut.textContent = `${fmtHM(wMins)} · ${(wMins / 60).toFixed(2)} h`;
+  }
+
+  function exportT4WeekCsv() {
+    const mon = getMondayOfWeek(weekOffset), data = loadWeek(mon), d = dict[lang];
+    const threshold = getT4Threshold();
+    let totalMins = 0;
+    data.forEach(day => { if (day.active) day.slots.forEach(slot => { totalMins += calcSlotInfo(slot).mins; }); });
+    const thresholdMins = Math.round(threshold * 60);
+    const regularMins = Math.min(totalMins, thresholdMins);
+    const overtimeMins = Math.max(0, totalMins - thresholdMins);
+    const rows = [
+      [d.t4CsvWeek, `${getISOWeek(mon)} (${mon.getFullYear()})`],
+      [d.t4CsvThreshold, threshold.toFixed(2)],
+      [d.t4CsvRegular, (regularMins / 60).toFixed(2)],
+      [d.t4CsvOvertime, (overtimeMins / 60).toFixed(2)],
+      [d.t4CsvTotal, (totalMins / 60).toFixed(2)],
+      [],
+      [d.t4CsvDay, d.t4CsvStatus, d.t4CsvStart, d.t4CsvEnd, d.t4CsvDuration, d.t4CsvDecimal]
+    ];
+    data.forEach((day, di) => {
+      const dateObj = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + di);
+      const dayName = `${d.days[di]} (${fmtShort(dateObj)})`;
+      if (!day.slots.length) rows.push([dayName, day.active ? d.t4CsvActive : d.t4CsvRest, "", "", "00h 00min", "0.00"]);
+      else day.slots.forEach(slot => {
+        const mins = day.active ? calcSlotInfo(slot).mins : 0;
+        rows.push([dayName, day.active ? d.t4CsvActive : d.t4CsvRest, slot.start || "", slot.end || "", fmtHM(mins), (mins / 60).toFixed(2)]);
+      });
+    });
+    const csv = "\uFEFF" + rows.map(row => row.map(value => `"${String(value ?? "").replace(/"/g, '""')}"`).join(";")).join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob), link = document.createElement("a");
+    link.href = url; link.download = `feuille-pointage-semaine-${getISOWeek(mon)}-${mon.getFullYear()}.csv`;
+    document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   function buildWeekDOM() {
@@ -785,6 +875,19 @@
   document.addEventListener("DOMContentLoaded", function () {
     try { const s = localStorage.getItem(LANG_KEY); if (s === "en" || s === "fr") lang = s; } catch (e) {}
     setupCleanZeroInputs();
+    const t4ThresholdInput = document.getElementById("t4OvertimeThreshold");
+    if (t4ThresholdInput) {
+      t4ThresholdInput.value = String(getT4Threshold());
+      t4ThresholdInput.addEventListener("input", () => { updateWeekTotals(loadWeek(getMondayOfWeek(weekOffset))); });
+      t4ThresholdInput.addEventListener("change", () => {
+        const n = Number(t4ThresholdInput.value);
+        if (!Number.isFinite(n) || n < 0) t4ThresholdInput.value = "35";
+        else if (n > 168) t4ThresholdInput.value = "168";
+        try { localStorage.setItem(T4_THRESHOLD_KEY, t4ThresholdInput.value); } catch (e) {}
+        updateWeekTotals(loadWeek(getMondayOfWeek(weekOffset)));
+      });
+    }
+    document.getElementById("exportWeekCsvBtn").addEventListener("click", exportT4WeekCsv);
     document.getElementById("prevWeekBtn").addEventListener("click", () => { weekOffset--; buildWeekDOM(); });
     document.getElementById("currWeekBtn").addEventListener("click", () => { weekOffset = 0; buildWeekDOM(); });
     document.getElementById("nextWeekBtn").addEventListener("click", () => { weekOffset++; buildWeekDOM(); });
