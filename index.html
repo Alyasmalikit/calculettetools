@@ -246,7 +246,9 @@
         <button type="button" class="btn" id="addSlotBtn" data-t="btnAddSlot">+ Ajouter une plage</button>
         <button type="button" class="btn-sec" id="demoSlotsBtn" data-t="btnDemo">Exemple rapide</button>
         <button type="button" class="btn-sec" id="resetSlotsBtn" data-t="btnReset">Reset (0)</button>
+        <button type="button" class="btn-sec" id="exportSlotsCsvBtn" data-t="btnExportCsv">Exporter CSV</button>
       </div>
+      <div id="slotOverlapNotice" class="notice-box" role="status" aria-live="polite"></div>
       <div class="total-bar">
         <span class="total-label" data-t="lblTotal">TOTAL JOURNALIER</span>
         <div class="total-vals">
@@ -434,7 +436,10 @@
       secAddDesc: "Saisissez vos heures de début et de fin pour obtenir la durée de chaque plage et le total journalier en heures-minutes et en centièmes.",
       lblStart: "Heure début", lblEnd: "Heure fin", lblDur: "Durée", lblDec: "1/100e", overnightBadge: "+1j",
       btnAddSlot: "+ Ajouter une plage", lblTotal: "TOTAL JOURNALIER",
-      btnCopy: "Copier", btnCopied: "Copié !", lblFeatures: "Fonctionnalités", lblUse: "Utilisation (Use)",
+      btnCopy: "Copier", btnCopied: "Copié !", btnExportCsv: "Exporter CSV",
+      overlapWarning: "Attention : les plages {pairs} se chevauchent. Leurs durées sont toutes comptées dans le total ; vérifiez les horaires pour éviter un double comptage.",
+      csvSlot: "Plage", csvStart: "Début", csvEnd: "Fin", csvDurationMinutes: "Durée (minutes)", csvDurationHM: "Durée (HH:MM)", csvDecimal: "Heures décimales", csvOvernight: "Après minuit", csvIncluded: "Incluse", csvYes: "Oui", csvNo: "Non", csvTotal: "TOTAL JOURNALIER",
+      lblFeatures: "Fonctionnalités", lblUse: "Utilisation (Use)",
       t1F1: "Ajout et suppression dynamiques de plusieurs plages horaires.",
       t1F2: "Affichage simultané en heures-minutes (HH:MM) et en centièmes (1/100e).",
       t1F3: "Gestion des passages sur le lendemain (+1j) et copie rapide du total.",
@@ -481,7 +486,10 @@
       secAddDesc: "Enter start and end times to see each slot's duration and the daily total in hours-minutes and hundredths.",
       lblStart: "Start time", lblEnd: "End time", lblDur: "Duration", lblDec: "1/100e", overnightBadge: "+1d",
       btnAddSlot: "+ Add time slot", lblTotal: "DAILY TOTAL",
-      btnCopy: "Copy", btnCopied: "Copied!", lblFeatures: "Features", lblUse: "Use",
+      btnCopy: "Copy", btnCopied: "Copied!", btnExportCsv: "Export CSV",
+      overlapWarning: "Warning: time slots {pairs} overlap. All their durations are included in the total; review the times to avoid double-counting.",
+      csvSlot: "Slot", csvStart: "Start", csvEnd: "End", csvDurationMinutes: "Duration (minutes)", csvDurationHM: "Duration (HH:MM)", csvDecimal: "Decimal hours", csvOvernight: "Overnight", csvIncluded: "Included", csvYes: "Yes", csvNo: "No", csvTotal: "DAILY TOTAL",
+      lblFeatures: "Features", lblUse: "Use",
       t1F1: "Dynamically add or remove multiple daily time slots.",
       t1F2: "Dual output in hours-minutes (HH:MM) and decimal hundredths (1/100e).",
       t1F3: "Automatic next-day handling (+1d) and one-click total copy.",
@@ -541,6 +549,65 @@
     return { mins: Math.max(0, b - a), overnight };
   }
 
+  function findOverlappingSlots() {
+    const overlaps = [];
+    for (let i = 0; i < slots.length; i++) {
+      if (!slots[i].active) continue;
+      const aInfo = calcSlotInfo(slots[i]);
+      if (aInfo.mins <= 0) continue;
+      const [ash, asm] = slots[i].start.split(":").map(Number);
+      const aStart = ash * 60 + asm, aEnd = aStart + aInfo.mins;
+      for (let j = i + 1; j < slots.length; j++) {
+        if (!slots[j].active) continue;
+        const bInfo = calcSlotInfo(slots[j]);
+        if (bInfo.mins <= 0) continue;
+        const [bsh, bsm] = slots[j].start.split(":").map(Number);
+        const bStart = bsh * 60 + bsm, bEnd = bStart + bInfo.mins;
+        let hasOverlap = false;
+        for (const shift of [-1440, 0, 1440]) {
+          if (Math.max(aStart, bStart + shift) < Math.min(aEnd, bEnd + shift)) { hasOverlap = true; break; }
+        }
+        if (hasOverlap) overlaps.push(`${i + 1} & ${j + 1}`);
+      }
+    }
+    return overlaps;
+  }
+
+  function updateSlotOverlapNotice() {
+    const notice = document.getElementById("slotOverlapNotice");
+    if (!notice) return;
+    const pairs = findOverlappingSlots();
+    if (pairs.length) {
+      notice.textContent = dict[lang].overlapWarning.replace("{pairs}", pairs.map(pair => `#${pair}`).join(", "));
+      notice.style.display = "block";
+    } else {
+      notice.textContent = "";
+      notice.style.display = "none";
+    }
+  }
+
+  function csvCell(value) {
+    const text = String(value ?? "");
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+
+  function exportSlotsCsv() {
+    const d = dict[lang];
+    const rows = [[d.csvSlot, d.csvStart, d.csvEnd, d.csvDurationMinutes, d.csvDurationHM, d.csvDecimal, d.csvOvernight, d.csvIncluded]];
+    slots.forEach((slot, index) => {
+      const info = calcSlotInfo(slot);
+      rows.push([index + 1, slot.start, slot.end, info.mins, fmtHM(info.mins), (info.mins / 60).toFixed(2), info.overnight ? d.csvYes : d.csvNo, slot.active ? d.csvYes : d.csvNo]);
+    });
+    const totalMins = slots.reduce((sum, slot) => sum + (slot.active ? calcSlotInfo(slot).mins : 0), 0);
+    rows.push([d.csvTotal, "", "", totalMins, fmtHM(totalMins), (totalMins / 60).toFixed(2), "", ""]);
+    const csv = "\uFEFF" + rows.map(row => row.map(csvCell).join(";")).join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url; link.download = lang === "fr" ? "plages-horaires.csv" : "time-slots.csv";
+    document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+  }
+
   function renderSlots() {
     const d = dict[lang], container = document.getElementById("slotsContainer");
     container.innerHTML = ""; let totalMins = 0;
@@ -565,6 +632,7 @@
     });
     document.getElementById("totalHM").textContent = fmtHM(totalMins);
     document.getElementById("totalDec").textContent = `${(totalMins / 60).toFixed(2)} h`;
+    updateSlotOverlapNotice();
   }
 
   function calcSub() {
@@ -601,6 +669,7 @@
     document.getElementById("addSlotBtn").addEventListener("click", () => { slots.push({ start: "00:00", end: "00:00", active: true }); renderSlots(); });
     document.getElementById("demoSlotsBtn").addEventListener("click", () => { slots = [{ start: "08:00", end: "12:00", active: true }, { start: "13:00", end: "17:30", active: true }]; renderSlots(); });
     document.getElementById("resetSlotsBtn").addEventListener("click", () => { slots = [{ start: "00:00", end: "00:00", active: true }, { start: "00:00", end: "00:00", active: true }]; renderSlots(); });
+    document.getElementById("exportSlotsCsvBtn").addEventListener("click", exportSlotsCsv);
     document.getElementById("copyTotalBtn").addEventListener("click", function () {
       const btn = this, d = dict[lang], txt = `${document.getElementById("totalHM").textContent} (${document.getElementById("totalDec").textContent})`;
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).catch(() => {});
