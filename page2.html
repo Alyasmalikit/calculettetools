@@ -202,6 +202,14 @@
   #tool-04 .t4-extra-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   #tool-04 .t4-overtime-note{font-size:.82rem;color:var(--muted);margin:8px 0 0}
 </style>
+
+<style id="tool05-import-style">
+  /* Tool 05 additions only: import weekly totals exported by Tool 04. */
+  #tool-05 .t5-import-panel{margin:0 0 16px;padding:14px;border:1px solid var(--line, #dbe3ee);border-radius:14px;background:var(--surface, #fff)}
+  #tool-05 .t5-import-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+  #tool-05 .t5-import-row input[type=file]{max-width:100%;flex:1;min-width:220px}
+  #tool-05 .t5-import-status{margin:9px 0 0;font-size:.85rem;color:var(--muted);min-height:1.2em}
+</style>
 </head>
 <body>
 
@@ -314,6 +322,15 @@
         <span class="tool-status" data-t="liveBadge">Outil Actif</span>
       </div>
       <p class="tool-intro" data-t="t5Desc">Estimez votre rémunération à partir d'un taux horaire, d'heures normales et d'heures supplémentaires majorées.</p>
+      <div class="t5-import-panel">
+        <strong data-t="t5ImportTitle">Importer les heures depuis l'export CSV de l'outil 04</strong>
+        <p data-t="t5ImportDesc">Exportez votre semaine depuis l'outil 04, puis importez le fichier CSV ici. Les heures normales et supplémentaires seront reprises automatiquement. Votre taux horaire et votre majoration restent inchangés.</p>
+        <div class="t5-import-row">
+          <input type="file" id="t5WeekCsvFile" accept=".csv,text/csv" aria-label="Import weekly timesheet CSV">
+          <button type="button" class="btn" id="t5ImportCsvBtn" data-t="t5ImportButton">Importer les heures</button>
+        </div>
+        <p class="t5-import-status" id="t5ImportStatus" role="status" aria-live="polite"></p>
+      </div>
       <div class="split-grid">
         <div>
           <div class="field"><label for="inRate" data-t="lblRate">Taux horaire (€ / heure)</label><input type="number" id="inRate" step="0.01" min="0" value="0"></div>
@@ -515,6 +532,12 @@
       t4U1: "Conçu pour suivre les heures d'une semaine complète, préparer un relevé d'heures ou vérifier un total hebdomadaire en centièmes.",
       t5Name: "Calculateur Heures de Travail & Salaire",
       t5Desc: "Estimez votre rémunération à partir d'un taux horaire, d'heures normales et d'heures supplémentaires majorées.",
+      t5ImportTitle: "Importer les heures depuis l'export CSV de l'outil 04",
+      t5ImportDesc: "Exportez votre semaine depuis l'outil 04, puis importez le fichier CSV ici. Les heures normales et supplémentaires seront reprises automatiquement. Votre taux horaire et votre majoration restent inchangés.",
+      t5ImportButton: "Importer les heures",
+      t5ImportSuccess: "Heures importées : {regular} h normales et {overtime} h supplémentaires.",
+      t5ImportError: "Fichier CSV non reconnu. Exportez le relevé hebdomadaire depuis l'outil 04 et réessayez.",
+      t5ImportReadError: "Impossible de lire ce fichier. Veuillez réessayer.",
       lblRate: "Taux horaire (€ / heure)", lblReg: "Heures normales (décimal 1/100e)",
       lblOt: "Heures supplémentaires (décimal 1/100e)", lblOtPct: "Majoration heures sup (%)",
       rTotalHours: "Total heures travaillées", rBasePay: "Montant heures normales",
@@ -578,6 +601,12 @@
       t4U1: "Built to track a full week's hours, prepare a timesheet summary, or verify weekly totals in hundredths.",
       t5Name: "Working Hours & Pay Calculator",
       t5Desc: "Estimate pay from an hourly rate, regular hours, and overtime hours with a percentage bonus.",
+      t5ImportTitle: "Import hours from Tool 04 CSV export",
+      t5ImportDesc: "Export your week from Tool 04, then import the CSV file here. Regular and overtime hours will be filled automatically. Your hourly rate and overtime premium will stay unchanged.",
+      t5ImportButton: "Import hours",
+      t5ImportSuccess: "Imported: {regular} regular hours and {overtime} overtime hours.",
+      t5ImportError: "CSV file not recognized. Export the weekly timesheet from Tool 04 and try again.",
+      t5ImportReadError: "Could not read this file. Please try again.",
       lblRate: "Hourly rate (€ / hour)", lblReg: "Regular hours (decimal 1/100e)",
       lblOt: "Overtime hours (decimal 1/100e)", lblOtPct: "Overtime bonus (%)",
       rTotalHours: "Total hours worked", rBasePay: "Regular hours pay",
@@ -750,6 +779,40 @@
     updateWeekTotals(data);
   }
 
+  function parseSemicolonCsvRow(line) {
+    const cells = []; let value = "", quoted = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (quoted && line[i + 1] === '"') { value += '"'; i++; }
+        else quoted = !quoted;
+      } else if (ch === ";" && !quoted) { cells.push(value); value = ""; }
+      else value += ch;
+    }
+    cells.push(value); return cells;
+  }
+
+  function importT4CsvIntoSalary(csvText) {
+    const normalized = String(csvText || "").replace(/^\uFEFF/, "");
+    const rows = normalized.split(/\r?\n/).filter(line => line.trim()).map(parseSemicolonCsvRow);
+    let regular = null, overtime = null;
+    for (const row of rows) {
+      const key = String(row[0] || "").trim().toLocaleLowerCase("fr");
+      const valueText = String(row[1] || "").trim().replace(/\s/g, "").replace(",", ".");
+      if (!valueText || !/^\d+(?:\.\d+)?$/.test(valueText)) continue;
+      const value = Number(valueText);
+      if (key === "heures dans le seuil" || key === "hours within threshold") regular = value;
+      if (key === "heures au-delà du seuil" || key === "heures au-dela du seuil" || key === "hours above threshold") overtime = value;
+    }
+    if (regular === null || overtime === null || !Number.isFinite(regular + overtime) || regular < 0 || overtime < 0) return false;
+    document.getElementById("inRegHours").value = regular.toFixed(2);
+    document.getElementById("inOtHours").value = overtime.toFixed(2);
+    calcSalary();
+    const message = dict[lang].t5ImportSuccess.replace("{regular}", regular.toFixed(2)).replace("{overtime}", overtime.toFixed(2));
+    document.getElementById("t5ImportStatus").textContent = message;
+    return true;
+  }
+
   function calcSalary() {
     const rate = Math.max(0, parseFloat(document.getElementById("inRate").value) || 0);
     const reg = Math.max(0, parseFloat(document.getElementById("inRegHours").value) || 0);
@@ -902,6 +965,13 @@
     document.querySelectorAll(".preset-btn").forEach(btn => btn.addEventListener("click", () => { document.getElementById("inOtPct").value = btn.getAttribute("data-ot"); calcSalary(); }));
     document.getElementById("demoPayBtn").addEventListener("click", () => { document.getElementById("inRate").value = "18.50"; document.getElementById("inRegHours").value = "35"; document.getElementById("inOtHours").value = "4.50"; document.getElementById("inOtPct").value = "25"; calcSalary(); });
     document.getElementById("resetPayBtn").addEventListener("click", () => { ["inRate", "inRegHours", "inOtHours", "inOtPct"].forEach(id => { document.getElementById(id).value = "0"; }); calcSalary(); });
+    document.getElementById("t5ImportCsvBtn").addEventListener("click", async () => {
+      const fileInput = document.getElementById("t5WeekCsvFile"), status = document.getElementById("t5ImportStatus");
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) { status.textContent = dict[lang].t5ImportError; return; }
+      try { const ok = importT4CsvIntoSalary(await file.text()); if (!ok) status.textContent = dict[lang].t5ImportError; }
+      catch (error) { status.textContent = dict[lang].t5ImportReadError; }
+    });
     ["inEmpPan", "inEmpCroupe", "inEgout", "inHaut"].forEach(id => document.getElementById(id).addEventListener("input", function () { clampNonNeg(this); calcRoof(); }));
     document.getElementById("demoRoofBtn").addEventListener("click", () => { document.getElementById("inEmpPan").value = "4"; document.getElementById("inEmpCroupe").value = "5"; document.getElementById("inEgout").value = "12"; document.getElementById("inHaut").value = "3"; calcRoof(); });
     document.getElementById("resetRoofBtn").addEventListener("click", () => { ["inEmpPan", "inEmpCroupe", "inEgout", "inHaut"].forEach(id => { document.getElementById(id).value = "0"; }); calcRoof(); });
