@@ -28,6 +28,7 @@
   }
   .nav-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 12px 0; }
   .brand { font-weight: 900; font-size: 1.25rem; color: #0f172a; text-decoration: none; }
+  .brand img { display: block; width: 150px; max-width: 100%; height: auto; object-fit: contain; }
   .nav-right { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
   .nav-menu { display: flex; flex-wrap: wrap; gap: 8px; }
   .nav-menu a {
@@ -149,7 +150,7 @@
 
 <header class="site-header">
   <div class="container nav-bar">
-    <a href="index.html" class="brand">calculettetools</a>
+    <a href="index.html" class="brand" aria-label="CalculetteTools Home"><img src="calculettetools-logo.webp" alt="CalculetteTools"></a>
     <div class="nav-right">
       <nav class="nav-menu">
         <a href="index.html" data-i="navHome">Home (Tools 01–03)</a>
